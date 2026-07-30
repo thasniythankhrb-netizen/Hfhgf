@@ -1,0 +1,410 @@
+-- Rayfield Library Setup
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "สคริปแมพ mm2 ผู้พัฒนาเปา tiktok:thasneohi18",
+   LoadingTitle = "สคริปแมพ mm2 กำลังโหลด...",
+   LoadingSubtitle = "โดย เปา tiktok:thasneohi18",
+   ConfigurationSaving = {
+      Enabled = false
+   },
+   Discord = {
+      Enabled = false
+   },
+   KeySystem = false
+})
+
+-- Global States
+_G.RoleESP = false
+_G.GunESP = false
+_G.AutoCoin = false
+_G.SilentAim = false
+_G.FlingTarget = nil
+_G.ShowTimer = false
+
+-- Services & Player Setup
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LocalPlayer = Players.LocalPlayer
+
+-- Helper Function: Check Player Roles
+local function GetPlayerRole(plr)
+    if not plr or not plr.Character then return "Innocent" end
+    if plr.Backpack:FindFirstChild("Knife") or plr.Character:FindFirstChild("Knife") then
+        return "Murderer"
+    elseif plr.Backpack:FindFirstChild("Gun") or plr.Character:FindFirstChild("Gun") then
+        return "Sheriff"
+    end
+    return "Innocent"
+end
+
+-- Screen Label for Round Timer
+local TimerGui = Instance.new("ScreenGui")
+TimerGui.Name = "MM2TimerGui_Pao"
+TimerGui.ResetOnSpawn = false
+pcall(function() TimerGui.Parent = game:GetService("CoreGui") end)
+if not TimerGui.Parent then TimerGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+local TimerLabel = Instance.new("TextLabel")
+TimerLabel.Size = UDim2.new(0, 260, 0, 38)
+TimerLabel.Position = UDim2.new(0.5, -130, 0, 15)
+TimerLabel.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+TimerLabel.BackgroundTransparency = 0.2
+TimerLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+TimerLabel.TextSize = 14
+TimerLabel.Font = Enum.Font.GothamMedium
+TimerLabel.Text = "⏱️ show round time (จับเวลาจบเกม): 03:00"
+TimerLabel.Visible = false
+TimerLabel.Parent = TimerGui
+
+local TimerCorner = Instance.new("UICorner")
+TimerCorner.CornerRadius = UDim.new(0, 8)
+TimerCorner.Parent = TimerLabel
+
+local TimerStroke = Instance.new("UIStroke")
+TimerStroke.Color = Color3.fromRGB(255, 215, 0)
+TimerStroke.Thickness = 1
+TimerStroke.Transparency = 0.3
+TimerStroke.Parent = TimerLabel
+
+-- TABS
+local MainTab = Window:CreateTab("Main Features", 4483362458)
+local ESPTab = Window:CreateTab("Visuals / ESP", 4483362458)
+local TrollTab = Window:CreateTab("Troll / Fling", 4483362458)
+
+----------------------------------------------------
+-- VISUALS / ESP TAB
+----------------------------------------------------
+
+-- 1. Role ESP
+ESPTab:CreateToggle({
+   Name = "Player Role ESP (มองทะลุแยกสี)",
+   CurrentValue = false,
+   Flag = "RoleESPFlag",
+   Callback = function(Value)
+      _G.RoleESP = Value
+      if not Value then
+          for _, plr in pairs(Players:GetPlayers()) do
+              if plr.Character and plr.Character:FindFirstChild("RoleHighlight") then
+                  plr.Character.RoleHighlight:Destroy()
+              end
+          end
+      end
+   end,
+})
+
+-- Role ESP Loop
+RunService.RenderStepped:Connect(function()
+    if _G.RoleESP then
+        for _, plr in pairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+                local highlight = plr.Character:FindFirstChild("RoleHighlight")
+                if not highlight then
+                    highlight = Instance.new("Highlight")
+                    highlight.Name = "RoleHighlight"
+                    highlight.FillTransparency = 0.5
+                    highlight.OutlineTransparency = 0
+                    highlight.Parent = plr.Character
+                end
+
+                local role = GetPlayerRole(plr)
+                if role == "Murderer" then
+                    highlight.FillColor = Color3.fromRGB(255, 0, 0)
+                elseif role == "Sheriff" then
+                    highlight.FillColor = Color3.fromRGB(0, 120, 255)
+                else
+                    highlight.FillColor = Color3.fromRGB(0, 255, 100)
+                end
+            end
+        end
+    end
+end)
+
+-- 2. Dropped Gun ESP
+ESPTab:CreateToggle({
+   Name = "Dropped Gun ESP (มองหาปืนตก)",
+   CurrentValue = false,
+   Flag = "GunESPFlag",
+   Callback = function(Value)
+      _G.GunESP = Value
+      if not Value then
+          for _, obj in pairs(Workspace:GetDescendants()) do
+              if obj.Name == "GunDropHighlight" then obj:Destroy() end
+          end
+      end
+   end,
+})
+
+task.spawn(function()
+    while task.wait(1) do
+        if _G.GunESP then
+            for _, obj in pairs(Workspace:GetDescendants()) do
+                if obj.Name == "GunDrop" and not obj:FindFirstChild("GunDropHighlight") then
+                    local hl = Instance.new("Highlight")
+                    hl.Name = "GunDropHighlight"
+                    hl.FillColor = Color3.fromRGB(255, 255, 0)
+                    hl.FillTransparency = 0.3
+                    hl.Parent = obj
+                end
+            end
+        end
+    end
+end)
+
+-- 3. show round time (จับเวลาจบเกม) - อัปเดตชื่อแล้ว
+ESPTab:CreateToggle({
+   Name = "show round time (จับเวลาจบเกม)",
+   CurrentValue = false,
+   Flag = "ShowTimerFlag",
+   Callback = function(Value)
+      _G.ShowTimer = Value
+      TimerLabel.Visible = Value
+   end,
+})
+
+-- Logic ตรวจจับการเริ่มเกม + จับเวลา 3 นาที
+local roundStartTime = nil
+local inRound = false
+
+local function CheckGameStarted()
+    local coinContainer = Workspace:FindFirstChild("Normal") or Workspace:FindFirstChild("Container")
+    local hasCoins = coinContainer and coinContainer:FindFirstChild("CoinContainer") and #coinContainer.CoinContainer:GetChildren() > 0
+    
+    local hasRoleInGame = false
+    for _, plr in pairs(Players:GetPlayers()) do
+        if GetPlayerRole(plr) ~= "Innocent" then
+            hasRoleInGame = true
+            break
+        end
+    end
+
+    return hasCoins or hasRoleInGame
+end
+
+task.spawn(function()
+    while task.wait(0.1) do
+        if _G.ShowTimer then
+            local isGameActive = CheckGameStarted()
+
+            if isGameActive then
+                if not inRound then
+                    inRound = true
+                    roundStartTime = tick()
+                end
+
+                local elapsed = tick() - roundStartTime
+                local timeLeft = math.max(0, 180 - math.floor(elapsed))
+
+                local m = math.floor(timeLeft / 60)
+                local s = math.floor(timeLeft % 60)
+                TimerLabel.Text = string.format("⏱️ show round time (จับเวลาจบเกม): %02d:%02d", m, s)
+                
+                if timeLeft <= 30 then
+                    TimerLabel.TextColor3 = Color3.fromRGB(255, 80, 80)
+                else
+                    TimerLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+                end
+            else
+                inRound = false
+                roundStartTime = nil
+                TimerLabel.Text = "⏱️ รอเริ่มรอบใหม่..."
+                TimerLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
+            end
+        end
+    end
+end)
+
+----------------------------------------------------
+-- MAIN FEATURES TAB
+----------------------------------------------------
+
+-- 4. Auto Collect Coins
+MainTab:CreateToggle({
+   Name = "Auto Collect Coins (เก็บเหรียญออโต้)",
+   CurrentValue = false,
+   Flag = "AutoCoinFlag",
+   Callback = function(Value)
+      _G.AutoCoin = Value
+   end,
+})
+
+task.spawn(function()
+    while task.wait(0.2) do
+        if _G.AutoCoin and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            pcall(function()
+                local container = Workspace:FindFirstChild("Normal") or Workspace:FindFirstChild("Container")
+                if container and container:FindFirstChild("CoinContainer") then
+                    for _, coin in pairs(container.CoinContainer:GetChildren()) do
+                        if coin:IsA("BasePart") and coin.Transparency < 1 then
+                            LocalPlayer.Character.HumanoidRootPart.CFrame = coin.CFrame
+                            task.wait(0.1)
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end)
+
+-- 5. Silent Aim
+MainTab:CreateToggle({
+   Name = "Sheriff Silent Aim (ยิง Murderer ออโต้)",
+   CurrentValue = false,
+   Flag = "SilentAimFlag",
+   Callback = function(Value)
+      _G.SilentAim = Value
+   end,
+})
+
+-- Silent Aim Hook
+local Meta = getrawmetatable(game)
+local OldNamecall = Meta.__namecall
+setreadonly(Meta, false)
+
+Meta.__namecall = newcclosure(function(self, ...)
+    local method = getnamecallmethod()
+    local args = {...}
+
+    if _G.SilentAim and method == "FireServer" and tostring(self) == "ShootGun" then
+        for _, plr in pairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and GetPlayerRole(plr) == "Murderer" and plr.Character and plr.Character:FindFirstChild("Head") then
+                args[2] = plr.Character.Head.Position
+                return OldNamecall(self, unpack(args))
+            end
+        end
+    end
+
+    return OldNamecall(self, ...)
+end)
+setreadonly(Meta, true)
+
+-- 6. Teleport to Gun Drop
+MainTab:CreateButton({
+   Name = "⚡ วาร์ปไปเก็บปืนทันที (TP to Gun)",
+   Callback = function()
+      pcall(function()
+          for _, obj in pairs(Workspace:GetDescendants()) do
+              if obj.Name == "GunDrop" and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                  LocalPlayer.Character.HumanoidRootPart.CFrame = obj.CFrame + Vector3.new(0, 2, 0)
+                  break
+              end
+          end
+      end)
+   end,
+})
+
+----------------------------------------------------
+-- TROLL / FLING TAB (เตะคนออกจากแมพ)
+----------------------------------------------------
+
+local PlayerList = {}
+for _, plr in pairs(Players:GetPlayers()) do
+    if plr ~= LocalPlayer then
+        table.insert(PlayerList, plr.Name)
+    end
+end
+
+local PlayerDropdown = TrollTab:CreateDropdown({
+   Name = "เลือกผู้เล่นที่จะ Fling",
+   Options = PlayerList,
+   CurrentOption = "",
+   MultipleOptions = false,
+   Flag = "FlingPlayerDropdown",
+   Callback = function(Option)
+      if type(Option) == "table" then
+         _G.FlingTarget = Option[1]
+      else
+         _G.FlingTarget = Option
+      end
+   end,
+})
+
+-- Refresh Player List on Join/Leave
+Players.PlayerAdded:Connect(function(plr)
+    task.wait(1)
+    local newList = {}
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(newList, p.Name) end
+    end
+    PlayerDropdown:Set(newList)
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+    task.wait(1)
+    local newList = {}
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(newList, p.Name) end
+    end
+    PlayerDropdown:Set(newList)
+end)
+
+-- Function Execution: Fling Target (1.5 วินาที)
+local function FlingPlayer(targetPlr)
+    if not targetPlr or not targetPlr.Character or not targetPlr.Character:FindFirstChild("HumanoidRootPart") then
+        Rayfield:Notify({Title = "Error", Content = "ไม่พบตัวละครเป้าหมาย!", Duration = 3})
+        return
+    end
+
+    local myChar = LocalPlayer.Character
+    local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    if not myHRP then return end
+
+    local targetHRP = targetPlr.Character.HumanoidRootPart
+    local oldCFrame = myHRP.CFrame
+
+    -- Velocity Fling Loop
+    local bV = Instance.new("BodyVelocity")
+    bV.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    bV.Velocity = Vector3.new(99999, 99999, 99999)
+    bV.Parent = myHRP
+
+    local connection
+    local startTime = tick()
+
+    connection = RunService.Heartbeat:Connect(function()
+        if tick() - startTime > 1.5 or not targetHRP or not targetHRP.Parent then
+            connection:Disconnect()
+            bV:Destroy()
+            myHRP.Velocity = Vector3.new(0, 0, 0)
+            myHRP.CFrame = oldCFrame
+            return
+        end
+        myHRP.CFrame = targetHRP.CFrame * CFrame.Angles(math.rad(math.random(-180, 180)), math.rad(math.random(-180, 180)), math.rad(math.random(-180, 180)))
+        myHRP.Velocity = Vector3.new(99999, 99999, 99999)
+    end)
+end
+
+TrollTab:CreateButton({
+   Name = "🚀 Fling Target (เตะคนเลือกกระเด็น)",
+   Callback = function()
+      if _G.FlingTarget then
+          local targetObj = Players:FindFirstChild(_G.FlingTarget)
+          if targetObj then
+              FlingPlayer(targetObj)
+          end
+      else
+          Rayfield:Notify({Title = "Warning", Content = "โปรดเลือกชื่อผู้เล่นก่อน!", Duration = 3})
+      end
+   end,
+})
+
+TrollTab:CreateButton({
+   Name = "🔪 Fling Murderer (เตะฆาตกรทิ้ง)",
+   Callback = function()
+      for _, plr in pairs(Players:GetPlayers()) do
+          if plr ~= LocalPlayer and GetPlayerRole(plr) == "Murderer" then
+              FlingPlayer(plr)
+              break
+          end
+      end
+   end,
+})
+
+Rayfield:Notify({
+   Title = "สคริปแมพ mm2",
+   Content = "เปลี่ยนชื่อเป็น 'show round time (จับเวลาจบเกม)' เรียบร้อย!",
+   Duration = 4,
+   Image = 4483362458,
+})
